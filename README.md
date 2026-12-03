@@ -534,12 +534,42 @@ menos de um minuto):
 
 ## Fase II
 
-Fora do escopo atual. Introduzirá arestas valoradas, algoritmos de menor caminho
-(Dijkstra ou Bellman-Ford), árvore geradora mínima (Kruskal ou Prim) e um problema
-NP-difícil do domínio, com solução exata e heurística comparadas.
+Arestas com peso (#64), o modelo de custo pelos vizinhos em comum (#65), o Dijkstra
+(#66) e a Clique Máxima exata (#67) e gulosa (#68), ligados ao programa na #69.
 
-A interface única definida em `include/graph.h` é o que permite reaproveitar as duas
-representações nessa fase sem reescrever a base.
+### Protocolo experimental da Fase II (#71)
+
+O mesmo da Fase I, nas mesmas 13 instâncias e nas duas representações, para
+`dijkstra` (a partir da semente da instância), `clique` (com o limite de tempo padrão
+de 60 s) e `clique-gulosa`: 78 configurações. Os resultados ficam em `results/fase2/`,
+separados dos da Fase I, que não mudam.
+
+```bash
+python3 scripts/bateria.py --fase 2     # grava results/fase2/ do zero (~35 s)
+python3 scripts/graficos.py --fase 2    # results/fase2/resumo.csv e results/fase2/figs/
+```
+
+| Arquivo em `results/fase2/` | Conteúdo |
+|---|---|
+| `log.csv` | uma linha por execução: 858 linhas na bateria versionada |
+| `maquina.txt` | a máquina que rodou a bateria da Fase II |
+| `inviaveis.csv` | configurações que falharam; vazio na bateria versionada |
+| `limite_tempo.csv` | cliques exatas que pararam no limite de tempo: não são falha, mas a resposta não é garantidamente a máxima; vazio na bateria versionada |
+| `qualidade_clique.csv` | por instância e estrutura: tamanho da clique exata e da gulosa, nós visitados e a razão gulosa / exata |
+| `resumo.csv` | média e desvio padrão de tempo e memória por algoritmo, estrutura e N |
+| `figs/tempo.png` | tempo × \|V\| + \|E\|: Dijkstra contra a referência O((V + E) log V), clique exata e gulosa |
+| `figs/clique.png` | exata × gulosa: tempo por N e qualidade da heurística |
+| `figs/memoria.png` | lista × matriz no Dijkstra (matriz com peso) e na clique exata |
+| `resultados.md` | os números da bateria e a leitura deles, para o artigo |
+
+O que a bateria versionada mostra (detalhes em `results/fase2/resultados.md`):
+
+- O Dijkstra com lista acompanha O((V + E) log V). A matriz com peso ocupa cerca de
+  400 MB no recorte, 54,7 vezes a lista, e o Dijkstra fica 2,6 vezes mais lento nela.
+- A clique exata terminou em todas as instâncias, inclusive no recorte, sem chegar
+  perto do limite, e foi mais rápida que a gulosa. A gulosa achou a clique máxima em
+  11 das 13 instâncias e errou por um vértice nas outras duas.
+- A maior câmara de eco perfeita do recorte tem 27 perfis.
 
 ## Equipe
 
