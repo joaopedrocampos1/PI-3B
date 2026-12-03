@@ -1,0 +1,26 @@
+# Grafo G3 da conferência manual da Fase II (#70): 8 vértices, 22 arestas.
+# Desenho e gabarito em tests/conferencia_manual.md.
+# Custo (#65) e Dijkstra (#66): o caminho de menor atrito de 0 até 4 tem dois
+# repasses (0 -> 1 -> 4), contra um do caminho de menos saltos; 7 é inalcançável.
+0 1
+0 2
+0 3
+1 0
+1 2
+1 3
+1 4
+1 5
+1 6
+2 0
+2 1
+3 0
+3 1
+4 0
+4 1
+4 5
+4 6
+5 1
+5 4
+6 1
+6 4
+6 7
