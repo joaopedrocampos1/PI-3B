@@ -1,11 +1,12 @@
 % Artigo do projeto PI-3B, no template da SBC (sbc-template.sty e sbc.bst).
 % Compilar a partir desta pasta:
 %   latexmk -pdf artigo.tex
-% As figuras vêm de results/figs/ (geradas por scripts/graficos.py). Os números
-% da Fase I conferem com results/resumo.csv e results/perguntas-fase1.md.
+% As figuras vêm de results/figs/ e results/fase2/figs/ (scripts/graficos.py e
+% scripts/camaras_eco.py). Os números conferem com results/resumo.csv e
+% results/perguntas-fase1.md (Fase I) e com results/fase2/resumo.csv,
+% qualidade_clique.csv e perguntas.md (Fase II).
 %
-% Tamanho: o enunciado pede de 4 a 6 páginas para o artigo inteiro. A Fase I
-% ocupa cerca de 4; as seções da Fase II (#72) entram antes da Conclusão.
+% Tamanho: o enunciado pede de 4 a 6 páginas para o artigo inteiro.
 
 \documentclass[12pt]{article}
 
@@ -18,7 +19,7 @@
 \usepackage{booktabs}
 \usepackage{icomma}   % vírgula decimal em modo matemático sem espaço extra
 
-\graphicspath{{../../results/figs/}}
+\graphicspath{{../../results/figs/}{../../results/fase2/figs/}}
 
 \sloppy
 
@@ -39,28 +40,26 @@
 
 \begin{abstract}
   We model the ego-Twitter follower network as a directed graph and implement,
-  in C11, BFS, iterative DFS, cycle detection, connected components,
-  bipartiteness and Tarjan's bridges and articulation points over two
-  interchangeable representations: adjacency list and bit matrix. On a
+  in C11, the Phase I traversals over an adjacency list and a bit matrix. On a
   10,000-vertex sample (density 0.38\%), the matrix is 2.2 to 3.4 times slower
-  and uses 1.7 to 2.6 times more memory than the list; on denser 1,000-vertex
-  samples it uses 0.25 to 0.54 times the memory, with the break-even point near
-  1\% density. The network is a small world (3.32 hops on average), 95.6\% of it
-  is one strongly connected component, and no single user disconnects more
-  than 0.1\% of it.
+  and uses 1.7 to 2.6 times more memory; on denser samples it uses less, with
+  the break-even point near 1\% density. The network is a small world (3.32
+  hops). With costs from common contacts, the least-friction path (Dijkstra)
+  takes one extra hop on average, and the fewest-hop path costs 23\% more
+  friction. The largest echo chamber has 27 mutually following users, found
+  exactly by branch and bound.
 \end{abstract}
 
 \begin{resumo}
   Modelamos a rede de seguidores do ego-Twitter como um grafo direcionado e
-  implementamos em C11 BFS, DFS iterativa, detecção de ciclos, componentes
-  conexos, bipartição e pontes e articulações de Tarjan sobre duas
-  representações intercambiáveis: lista de adjacência e matriz de bits. Num
-  recorte de 10 mil vértices (densidade de 0,38\%), a matriz é de 2,2 a 3,4 vezes
-  mais lenta e ocupa de 1,7 a 2,6 vezes a memória da lista; nas amostras de mil
-  vértices, mais densas, ocupa de 0,25 a 0,54 vez, com o ponto de equilíbrio
-  perto de 1\% de densidade. A rede é um mundo pequeno (3,32 saltos em média),
-  95,6\% dela forma um único componente fortemente conexo, e nenhum usuário
-  sozinho desconecta mais que 0,1\% dela.
+  implementamos em C11 as travessias da Fase I sobre lista de adjacência e
+  matriz de bits. Num recorte de 10 mil vértices (densidade de 0,38\%), a matriz
+  é de 2,2 a 3,4 vezes mais lenta e ocupa de 1,7 a 2,6 vezes a memória da lista;
+  em amostras mais densas, ocupa menos, com o equilíbrio perto de 1\% de
+  densidade. A rede é um mundo pequeno (3,32 saltos). Com custos dados pelos
+  contatos em comum, o caminho de menor atrito (Dijkstra) usa em média um
+  repasse a mais, e o de menos saltos custa 23\% mais atrito. A maior câmara de
+  eco tem 27 perfis que se seguem mutuamente, achada de forma exata.
 \end{resumo}
 
 % ======================================================================
@@ -72,7 +71,8 @@ público geral ou fica retida em bolhas. A pergunta do ``mundo pequeno''
 uma pergunta sobre caminhos mínimos num grafo. A Fase I deste trabalho responde
 a cinco perguntas de negócio com algoritmos de travessia
 (Seção~\ref{sec:perguntas}) e compara, em tempo e memória, as duas
-representações clássicas de grafos.
+representações clássicas de grafos. A Fase II (Seção~\ref{sec:fase2}) dá peso
+às relações e busca caminhos de menor atrito e câmaras de eco.
 
 Os dados vêm do ego-Twitter, com 81.306 perfis e 1.768.135 relações de seguir
 \cite{mcauley2012,snap2014}. A rede é um grafo direcionado sem pesos
@@ -141,14 +141,13 @@ razão: o custo próprio dela é o menor, e a varredura de linhas pesa mais.
 
 \begin{figure}[ht]
 \centering
-\includegraphics[width=0.82\textwidth]{tempo.png}
+\includegraphics[width=0.72\textwidth]{tempo.png}
 \caption{Tempo médio por algoritmo contra $O(V+E)$, em escala log-log (média
   $\pm$ desvio padrão).}
 \label{fig:tempo}
 \end{figure}
 
-\textbf{Memória.} O resultado se inverte entre as amostras e o recorte
-(Figura~\ref{fig:memoria}). Nas amostras, a matriz ocupa de 0,25 a 0,54 vez a
+\textbf{Memória.} O resultado se inverte entre as amostras e o recorte. Nas amostras, a matriz ocupa de 0,25 a 0,54 vez a
 memória da lista, conforme o algoritmo e o tamanho; em $N = 1.000$, a BFS usa
 376,0~KB com a lista e 181,3~KB com a matriz. No recorte, a matriz ocupa de 1,7
 a 2,6 vezes a lista: de 12,7 a 13,7~MB, contra 4,9 a 8,1~MB. A memória da
@@ -176,13 +175,6 @@ Pontes e articulação  & 4,89 & 10,70 & 2,2 & 8.249,8 & 13.987,8 & 1,7 \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.62\textwidth]{memoria.png}
-\caption{Memória média por tamanho de instância (escala log). Acima das barras,
-  quantas vezes a matriz usa a memória da lista.}
-\label{fig:memoria}
-\end{figure}
 
 % ======================================================================
 \section{Respostas às perguntas de negócio}
@@ -236,33 +228,123 @@ ficam mais esparsas ao crescer: cada usuário do ego-Twitter segue em média 21,
 outros, de 81.306 possíveis ($d \approx 0{,}027\%$). Se $|E|$ cresce como
 $O(|V|)$ e a matriz como $O(|V|^2)$, a razão entre elas cresce linearmente com
 $|V|$. Numa bateria anterior, com o grafo completo, a matriz ocupou cerca de
-794~MB na BFS, de 18 a 31 vezes a lista, e foi de 3,6 a 9,3 vezes mais lenta. No
-tempo vale o mesmo: as travessias perguntam ``quais são os vizinhos de $v$?'', e
-a matriz responde em $O(|V|/64)$ em vez de $O(\mathrm{grau}(v))$.
+794~MB na BFS, de 18 a 31 vezes a lista, e foi de 3,6 a 9,3 vezes mais lenta.
 
-\textbf{Onde a matriz compensa.} Em três casos: (i) algoritmos dominados por
-consultas ``$u$ segue $v$?'', que ela responde em $O(1)$, como a Clique Máxima
-da Fase II; na Fase I, que só mede travessias, essa vantagem é prevista, e não
-medida; (ii) subgrafos com $d$ acima de 1\%, como as amostras, em que ela ocupa
-menos e é pouco mais lenta; (iii) grafos pequenos, em que cabe com folga
-(11,9~MB para 10 mil vértices). Uma estratégia é manter a rede em lista e montar
-matrizes só para subgrafos densos com muitas consultas; a interface única
-permite a troca sem mudar os algoritmos.
+\textbf{Onde a matriz compensa.} Em algoritmos dominados por consultas
+``$u$ segue $v$?'', que ela responde em $O(1)$, como a Clique Máxima (a
+Seção~\ref{sec:fase2} confirma); em subgrafos com $d$ acima de 1\%, como as
+amostras; e em grafos pequenos (11,9~MB para 10 mil vértices). A interface
+única permite manter a rede em lista e montar matrizes só onde compensam.
 
-\textbf{Limitações.} Recortes por BFS são mais densos que a rede de origem e não
-a representam em escala reduzida; as respostas de negócio valem para a
-vizinhança de um usuário (a distância média de P1 é 3,32 no recorte e 4,87 no
-grafo completo). As medições são de uma única máquina: o que se transfere são
-as razões entre lista e matriz e as tendências. A memória medida é a alocada
-pelo programa, e não a residente do processo.
+\textbf{Limitações.} Recortes por BFS são mais densos que a rede de origem, e
+as respostas valem para a vizinhança de um usuário (em P1, 3,32 saltos no
+recorte e 4,87 no grafo completo). As medições são de uma máquina por fase: o
+que se transfere são as razões e as tendências. A memória medida é a alocada
+pelo programa, e não a residente.
+
+% ======================================================================
+\section{Fase II: atrito e câmaras de eco}
+\label{sec:fase2}
+
+\textbf{Modelo de custo.} O ego-Twitter não traz engajamento, então o peso de
+cada relação vem da própria estrutura. Para ``A segue B'',
+\[
+  \mathrm{custo}(A, B) = \frac{1}{1 + c}, \qquad
+  c = |N(A) \cap N(B)| + [\text{A e B se seguem}],
+\]
+em que $N(x)$ é o círculo de $x$ na visão simetrizada. Mais contatos em comum
+significam mais confiança e menos atrito; o custo fica em $(0, 1]$ e nunca
+divide por zero. O grafo com peso é montado no sentido da propagação, de B para
+A. No recorte, a mediana de $c$ é 28, e só 0,1\% das arestas têm custo 1.
+
+\textbf{Algoritmos.} O Dijkstra \cite{dijkstra1959} usa um \emph{heap}
+binário indexado escrito pelo grupo, em que cada vértice entra uma vez e uma
+distância melhor o sobe no lugar: $O((|V| + |E|) \log |V|)$. As câmaras de eco
+perfeitas são cliques na \textbf{visão recíproca}, em que $\{u, v\}$ existe só
+se os dois se seguem. A Clique Máxima é NP-difícil \cite{karp1972}. A versão
+exata é um \emph{backtracking} com poda (\emph{branch and bound}), com
+limitante por coloração gulosa \cite{tomita2003} e limite de 60~s. A
+heurística gulosa parte de cada vértice e acrescenta sempre o candidato de maior
+grau. A matriz com peso guarda um \texttt{float} por par.
+
+\textbf{Desempenho.} A bateria seguiu o mesmo protocolo (78 configurações),
+numa máquina diferente (Intel Core i5-9300H, GCC 16.2). A
+Tabela~\ref{tab:fase2} resume o recorte. A matriz com peso ocupa 54,7 vezes a
+lista e torna o Dijkstra 2,6 vezes mais lento: com 32 bits por célula, ela perde
+em todos os tamanhos. Na clique, o resultado se inverte, como a
+Seção~\ref{sec:discussao} previa: a gulosa, dominada por consultas de
+adjacência, foi 2,0 vezes mais rápida com a matriz.
+
+
+\begin{figure}[ht]
+\centering
+\captionsetup{margin=0pt,format=plain,indention=0pt,justification=centering}
+\begin{minipage}[c]{0.56\textwidth}
+\centering
+\captionof{table}{Fase II: médias no recorte.}
+\label{tab:fase2}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Tempo (ms)} & \multicolumn{2}{c}{Memória (KB)} \\
+\cmidrule(lr){2-3} \cmidrule(l){4-5}
+& Lista & Matriz & Lista & Matriz \\
+\midrule
+Dijkstra       & 5,05  & 13,32 & 7.379,9 & 403.665,3 \\
+Clique exata   & 4,45  & 5,33  & 3.249,3 & 13.321,0 \\
+Clique gulosa  & 17,84 & 8,72  & 2.756,2 & 12.827,9 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.4\textwidth}
+\centering
+\includegraphics[width=\textwidth]{camara_eco.png}
+\caption{Clique máxima de uma amostra de mil vértices (semente 9487272); a
+  gulosa achou outra, de 9 perfis.}
+\label{fig:camara}
+\end{minipage}
+\end{figure}
+
+\textbf{Menor atrito $\times$ menos saltos.} A partir da semente do recorte, o
+Dijkstra e o BFS no sentido da propagação alcançam os mesmos 9.586 usuários.
+O caminho de menor atrito usa em média \textbf{3,73 repasses}, contra 2,71 do
+caminho de menos saltos, e é mais longo para 75,6\% dos usuários (até 4
+repasses a mais). Em troca, o atrito médio cai de 0,1105, o do melhor caminho
+com o mínimo de saltos, para 0,0899: insistir no menor número de repasses
+custaria \textbf{1,23 vez mais atrito}. No caso extremo, um caminho de 5
+repasses tem atrito 0,032, e o melhor de 3, 1,061. Para uma campanha, o
+caminho mais curto não é o mais confiável: compensa dar voltas por dentro de
+círculos com muitos contatos em comum.
+
+\textbf{Câmaras de eco.} A maior câmara de eco perfeita do recorte tem
+\textbf{27 perfis}. Uma contagem independente (Bron--Kerbosch com pivô
+\cite{bron1973}) acha \textbf{8 cliques máximas} distintas, mas elas
+compartilham 24 perfis: são variações de um único núcleo denso, com 30 perfis
+ao todo, e não 8 grupos separados. Há ainda 44.981 câmaras maximais com pelo
+menos 10 perfis. A Figura~\ref{fig:camara} mostra, numa amostra, uma câmara de
+10 perfis.
+
+
+\textbf{Exata $\times$ heurística.} O enunciado prevê a explosão combinatória
+da força bruta, e por isso o limite de tempo. Nesta rede, ela não aparece: a
+exata terminou em todas as 13 instâncias e foi até mais rápida que a gulosa
+(4,45 contra 17,84~ms no recorte, com a lista). A visão recíproca é esparsa
+(91.863 pares, densidade de 0,18\%), e o limitante por coloração poda quase
+tudo: a busca exata visitou 79 nós no recorte, contra 46.844 da gulosa, que
+parte de todos os vértices. A gulosa acertou o tamanho em 11 das 13 instâncias
+e errou por um perfil nas outras duas (26 de 27 no recorte), com qualidade média
+de 0,99. Aqui, portanto, a exata é a escolha certa; a heurística fica como
+alternativa para grafos mais densos, em que a busca exata estoura o limite.
 
 % ======================================================================
 \section{Conclusão}
 
 A rede de seguidores do ego-Twitter é um mundo pequeno, fortemente interligada e
-robusta à remoção de usuários isolados. A escolha da representação depende da
-densidade: abaixo de cerca de 1\%, a lista vence em tempo e memória; acima, a
-matriz de bits passa a ocupar menos.
+robusta à remoção de usuários isolados. Abaixo de cerca de 1\% de densidade, a
+lista vence nas travessias; a matriz compensa em subgrafos densos e em
+consultas de adjacência. Com peso, o caminho de menor atrito troca repasses por
+confiança, e as câmaras de eco perfeitas saem de forma exata, apesar de o
+problema ser NP-difícil, porque a rede de relações mútuas é esparsa.
 
 \bibliographystyle{sbc}
 \bibliography{referencias}

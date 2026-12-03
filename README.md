@@ -562,6 +562,8 @@ python3 scripts/graficos.py --fase 2    # results/fase2/resumo.csv e results/fas
 | `figs/clique.png` | exata × gulosa: tempo por N e qualidade da heurística |
 | `figs/memoria.png` | lista × matriz no Dijkstra (matriz com peso) e na clique exata |
 | `resultados.md` | os números da bateria e a leitura deles, para o artigo |
+| `perguntas.md` | as respostas às perguntas de negócio da Fase II, com os comandos |
+| `figs/camara_eco.png` | a clique máxima de `bfs_9487272_n1000` (10 perfis), para o artigo |
 
 O que a bateria versionada mostra (detalhes em `results/fase2/resultados.md`):
 
@@ -571,6 +573,23 @@ O que a bateria versionada mostra (detalhes em `results/fase2/resultados.md`):
   perto do limite, e foi mais rápida que a gulosa. A gulosa achou a clique máxima em
   11 das 13 instâncias e errou por um vértice nas outras duas.
 - A maior câmara de eco perfeita do recorte tem 27 perfis.
+
+### Perguntas de negócio da Fase II (#72)
+
+```bash
+python3 scripts/caminhos.py      # menor atrito (Dijkstra) x menos saltos (BFS)
+python3 scripts/camaras_eco.py   # quantas câmaras de eco perfeitas o recorte tem
+python3 scripts/camaras_eco.py --input data/samples/bfs_9487272_n1000.txt \
+        --figura results/fase2/figs/camara_eco.png   # a figura do artigo
+```
+
+Os dois rodam a CLI e conferem o resultado dela em Python, sem matplotlib (só a
+figura precisa dele). Respostas em `results/fase2/perguntas.md`:
+
+- O caminho de menor atrito usa em média 3,73 repasses, contra 2,71 do caminho de
+  menos saltos, e chegar com o mínimo de repasses custaria 1,23 vez mais atrito.
+- O recorte tem 8 cliques máximas de 27 perfis, variações de um mesmo núcleo de 24,
+  e 44.981 câmaras maximais com pelo menos 10 perfis.
 
 ## Equipe
 
