@@ -1,9 +1,12 @@
 #include "bfs.h"
 #include "bipartido.h"
 #include "cli.h"
+#include "clique.h"
 #include "componentes.h"
+#include "custo.h"
 #include "cycles.h"
 #include "dfs.h"
+#include "dijkstra.h"
 #include "dot.h"
 #include "edgelist.h"
 #include "graph.h"
@@ -15,6 +18,7 @@
 #include "tarjan.h"
 #include "timer.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -390,6 +394,58 @@ static int desenhar_articulacao(const Opcoes *op, const Graph *g, const IdMap *i
     for (size_t i = 0; i < r->num_pontes; i++)
         desenho_aresta(&d, r->pontes[i].u, r->pontes[i].v);
     return gravar_dot(op, g, ids, &d, "Pontes e vértices de articulação em vermelho");
+}
+
+/* Dijkstra: alcançados em azul, origem destacada; com --target, o caminho de
+ * menor atrito em vermelho (vértices com borda grossa), sem --target, a
+ * árvore de caminhos mínimos em vermelho. */
+static int desenhar_dijkstra(const Opcoes *op, const Graph *g, const IdMap *ids,
+                             const DijkstraResultado *r, const size_t *caminho, size_t tam)
+{
+    if (!op->dot)
+        return 1;
+    Desenho d;
+    if (!desenho_iniciar(&d, r->n, caminho ? tam : r->n))
+        return 0;
+    for (size_t v = 0; v < r->n; v++)
+        if (r->dist[v] != DIJKSTRA_INF) {
+            d.cor[v] = PALETA[0];
+            if (!caminho && r->pred[v] != DIJKSTRA_NENHUM)
+                desenho_aresta(&d, r->pred[v], v);
+        }
+    for (size_t i = 0; caminho && i < tam; i++) {
+        d.destaque[caminho[i]] = 1;
+        if (i + 1 < tam)
+            desenho_aresta(&d, caminho[i], caminho[i + 1]);
+    }
+    d.destaque[r->origem] = 1;
+    char titulo[160];
+    if (caminho)
+        snprintf(titulo, sizeof titulo, "Dijkstra: caminho de menor atrito de %llu até %llu",
+                 idmap_original(ids, r->origem), idmap_original(ids, caminho[tam - 1]));
+    else
+        snprintf(titulo, sizeof titulo, "Dijkstra a partir de %llu: alcançados e caminhos mínimos",
+                 idmap_original(ids, r->origem));
+    return gravar_dot(op, g, ids, &d, titulo);
+}
+
+/* Clique: os vértices da clique coloridos e com borda grossa, as arestas
+ * entre eles em vermelho. */
+static int desenhar_clique(const Opcoes *op, const Graph *g, const IdMap *ids,
+                           const CliqueResultado *r, const char *titulo)
+{
+    if (!op->dot)
+        return 1;
+    Desenho d;
+    if (!desenho_iniciar(&d, r->n, r->tam * (r->tam ? r->tam - 1 : 0) / 2))
+        return 0;
+    for (size_t i = 0; i < r->tam; i++) {
+        d.cor[r->clique[i]] = PALETA[1];
+        d.destaque[r->clique[i]] = 1;
+        for (size_t j = i + 1; j < r->tam; j++)
+            desenho_aresta(&d, r->clique[i], r->clique[j]);
+    }
+    return gravar_dot(op, g, ids, &d, titulo);
 }
 
 /* --algo bfs: BFS na visão direcionada a partir de --source. Mostra o alcance
@@ -990,6 +1046,224 @@ fim:
     return codigo;
 }
 
+/*
+ * --algo dijkstra (#66, #69): caminho de menor atrito a partir de --source.
+ *
+ * O grafo é o do modelo de custo (#65): cada "A segue B" vira a aresta B -> A,
+ * no sentido em que a publicação anda, com peso 1 / (1 + contatos em comum).
+ * --source é quem publica a campanha, e a distância de cada vértice é o atrito
+ * acumulado até a publicação chegar a ele.
+ *
+ * Medição: o tempo é só o do Dijkstra. Na memória entram o grafo com peso e o
+ * Dijkstra; as visões direcionada e simetrizada, que só servem para calcular
+ * os custos, são liberadas antes da medição do algoritmo. O tempo de montar o
+ * grafo com peso é mostrado à parte.
+ */
+static int executar_dijkstra(const EdgeList *el, const Opcoes *op)
+{
+    if (!op->tem_origem) {
+        fprintf(stderr, "erro: --algo dijkstra precisa de --source <id>\n");
+        return 1;
+    }
+    GraphRep rep = op->estrutura == ESTRUTURA_MATRIZ ? GRAPH_MATRIX : GRAPH_LIST;
+    IdMap ids;
+    idmap_iniciar(&ids);
+    Graph *dir = NULL, *sim = NULL, *g = NULL;
+    size_t base = mt_current_bytes();
+    Timer *cron = timer_criar();
+    if (!cron) {
+        fprintf(stderr, "erro: memória insuficiente para o cronômetro\n");
+        idmap_liberar(&ids);
+        return 1;
+    }
+
+    int codigo = 1;
+    timer_iniciar(cron);
+    if (graph_build(el, &ids, rep, GRAPH_DIRECTED, &dir) != GRAPH_OK ||
+        graph_build(el, &ids, rep, GRAPH_SYMMETRIC, &sim) != GRAPH_OK ||
+        custo_construir(dir, sim, rep, CUSTO_SENTIDO_PROPAGACAO, &g, NULL) != CUSTO_OK) {
+        fprintf(stderr, "erro: memória insuficiente para montar o grafo com peso como %s\n",
+                graph_rep_name(rep));
+        goto fim;
+    }
+    double ms_custo = timer_parar_ms(cron);
+    graph_destroy(dir);
+    graph_destroy(sim);
+    dir = sim = NULL;
+
+    size_t origem, destino = 0;
+    if (!idmap_buscar(&ids, op->origem, &origem)) {
+        fprintf(stderr, "erro: o vértice %llu não existe no grafo\n", op->origem);
+        goto fim;
+    }
+    if (op->tem_destino && !idmap_buscar(&ids, op->destino, &destino)) {
+        fprintf(stderr, "erro: o vértice %llu não existe no grafo\n", op->destino);
+        goto fim;
+    }
+
+    DijkstraResultado r;
+    mt_reset_peak();
+    timer_iniciar(cron);
+    DijkstraStatus st = dijkstra_executar(g, origem, &r);
+    double ms = timer_parar_ms(cron);
+    size_t pico = mt_peak_bytes();
+    if (st != DIJKSTRA_OK) {
+        fprintf(stderr, "erro: %s\n", st == DIJKSTRA_ERRO_MEMORIA
+                                          ? "memória insuficiente para o Dijkstra"
+                                          : "o Dijkstra não pôde rodar sobre este grafo");
+        goto fim;
+    }
+
+    size_t n = graph_num_vertices(g);
+    double soma = 0.0, maior = 0.0;
+    size_t mais_longe = origem;
+    for (size_t v = 0; v < n; v++)
+        if (r.dist[v] != DIJKSTRA_INF) {
+            soma += r.dist[v];
+            if (r.dist[v] > maior) {
+                maior = r.dist[v];
+                mais_longe = v;
+            }
+        }
+    printf("Dijkstra a partir de %llu (%s, grafo com peso no sentido da propagação)\n",
+           op->origem, graph_rep_name(rep));
+    printf("  peso: 1 / (1 + contatos em comum); grafo montado em %.3f ms\n", ms_custo);
+    printf("  alcançados: %zu de %zu vértices (%.2f%%)\n", r.alcancados, n,
+           100.0 * (double)r.alcancados / (double)n);
+    printf("  atrito médio até os alcançados: %.6f\n",
+           r.alcancados > 1 ? soma / (double)(r.alcancados - 1) : 0.0);
+    printf("  maior atrito: %.6f (até %llu)\n", maior, idmap_original(&ids, mais_longe));
+
+    size_t *caminho = NULL, tam = 0;
+    if (op->tem_destino) {
+        tam = dijkstra_caminho(&r, destino, NULL, 0);
+        if (tam == 0) {
+            printf("  caminho até %llu: inalcançável\n", op->destino);
+        } else {
+            caminho = mt_malloc(tam * sizeof *caminho);
+            if (!caminho) {
+                fprintf(stderr, "erro: memória insuficiente para o caminho\n");
+                dijkstra_liberar(&r);
+                goto fim;
+            }
+            dijkstra_caminho(&r, destino, caminho, tam);
+            printf("  caminho até %llu: atrito %.6f, %zu repasse(s)\n    ", op->destino,
+                   r.dist[destino], tam - 1);
+            imprimir_vertices(&ids, caminho, tam, 20, " -> ");
+            printf("\n");
+        }
+    }
+
+    codigo = registrar(op, g, "dijkstra", ms, pico, base) ? 0 : 1;
+    if (!desenhar_dijkstra(op, g, &ids, &r, caminho, tam))
+        codigo = 1;
+    if (op->saida) {
+        FILE *f = fopen(op->saida, "w");
+        if (!f) {
+            fprintf(stderr, "erro: não foi possível gravar '%s'\n", op->saida);
+            codigo = 1;
+        } else {
+            /* alcançados, com o atrito e o vértice anterior no caminho */
+            fprintf(f, "vertice,atrito,anterior\n");
+            for (size_t v = 0; v < n; v++) {
+                if (r.dist[v] == DIJKSTRA_INF)
+                    continue;
+                fprintf(f, "%llu,%.9g,", idmap_original(&ids, v), r.dist[v]);
+                if (r.pred[v] != DIJKSTRA_NENHUM)
+                    fprintf(f, "%llu", idmap_original(&ids, r.pred[v]));
+                fprintf(f, "\n");
+            }
+            fclose(f);
+        }
+    }
+    mt_free(caminho);
+    dijkstra_liberar(&r);
+fim:
+    timer_destruir(cron);
+    graph_destroy(g);
+    graph_destroy(dir);
+    graph_destroy(sim);
+    idmap_liberar(&ids);
+    return codigo;
+}
+
+/* Código de saída quando a clique exata para pelo limite de tempo: a linha do
+ * log é gravada, mas a bateria registra a configuração como inviável. */
+#define CODIGO_LIMITE_DE_TEMPO 3
+
+/*
+ * --algo clique e --algo clique-gulosa (#67, #68, #69): Clique Máxima na
+ * visão recíproca, exata (com --limite) ou pela heurística gulosa, partindo
+ * de todos os vértices.
+ */
+static int executar_clique(const EdgeList *el, const Opcoes *op, int gulosa)
+{
+    IdMap ids;
+    Graph *g;
+    size_t base;
+    if (!montar_grafo(el, op, GRAPH_RECIPROCAL, &ids, &g, &base))
+        return 1;
+    const char *nome = gulosa ? "clique-gulosa" : "clique";
+
+    int codigo = 1;
+    Timer *cron = timer_criar();
+    if (!cron) {
+        fprintf(stderr, "erro: memória insuficiente para o cronômetro\n");
+        goto fim;
+    }
+    CliqueResultado r;
+    timer_iniciar(cron);
+    CliqueStatus st = gulosa ? clique_gulosa(g, 0, &r) : clique_exata(g, op->limite_ms, &r);
+    double ms = timer_parar_ms(cron);
+    size_t pico = mt_peak_bytes();
+    timer_destruir(cron);
+    if (st != CLIQUE_OK) {
+        fprintf(stderr, "erro: memória insuficiente para a clique\n");
+        goto fim;
+    }
+
+    printf("Clique Máxima %s (%s, visão recíproca)\n",
+           gulosa ? "pela heurística gulosa" : "exata", graph_rep_name(graph_rep(g)));
+    printf("  tamanho: %zu vértices\n", r.tam);
+    printf("  nós visitados: %llu\n", r.nos);
+    if (gulosa)
+        printf("  resultado: uma clique válida, não necessariamente a máxima\n");
+    else if (r.exato)
+        printf("  resultado: máxima (a busca terminou)\n");
+    else
+        printf("  resultado: NÃO garantidamente máxima: a busca parou no limite de %.0f ms\n",
+               op->limite_ms);
+    printf("  vértices: ");
+    imprimir_vertices(&ids, r.clique, r.tam, 30, ", ");
+    printf("\n");
+
+    codigo = registrar(op, g, nome, ms, pico, base) ? 0 : 1;
+    char titulo[160];
+    snprintf(titulo, sizeof titulo, "Clique %s: %zu vértices, em destaque",
+             gulosa ? "gulosa" : (r.exato ? "máxima" : "encontrada até o limite de tempo"), r.tam);
+    if (!desenhar_clique(op, g, &ids, &r, titulo))
+        codigo = 1;
+    if (op->saida) {
+        FILE *f = fopen(op->saida, "w");
+        if (!f) {
+            fprintf(stderr, "erro: não foi possível gravar '%s'\n", op->saida);
+            codigo = 1;
+        } else {
+            fprintf(f, "vertice\n");
+            for (size_t i = 0; i < r.tam; i++)
+                fprintf(f, "%llu\n", idmap_original(&ids, r.clique[i]));
+            fclose(f);
+        }
+    }
+    if (codigo == 0 && !gulosa && !r.exato)
+        codigo = CODIGO_LIMITE_DE_TEMPO;
+    clique_liberar(&r);
+fim:
+    graph_destroy(g);
+    idmap_liberar(&ids);
+    return codigo;
+}
+
 int main(int argc, char **argv)
 {
     Opcoes op;
@@ -1044,6 +1318,12 @@ int main(int argc, char **argv)
         codigo = executar_bipartido(&el, &op);
     } else if (op.algoritmo == ALGO_ARTICULACAO) {
         codigo = executar_articulacao(&el, &op);
+    } else if (op.algoritmo == ALGO_DIJKSTRA) {
+        codigo = executar_dijkstra(&el, &op);
+    } else if (op.algoritmo == ALGO_CLIQUE) {
+        codigo = executar_clique(&el, &op, 0);
+    } else if (op.algoritmo == ALGO_CLIQUE_GULOSA) {
+        codigo = executar_clique(&el, &op, 1);
     } else if (op.algoritmo == ALGO_NENHUM && op.dot) {
         codigo = desenhar_grafo(&el, &op);
     } else if (op.algoritmo != ALGO_NENHUM) {

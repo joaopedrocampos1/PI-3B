@@ -183,6 +183,8 @@ python3 scripts/render_dot.py       # só renderiza os .dot que já existem
 | `ciclos` | o ciclo de exemplo em vermelho |
 | `bipartido` | os dois lados em azul e laranja; se não for bipartido, o ciclo ímpar em vermelho |
 | `articulacao` | vértices de articulação com borda vermelha, pontes em vermelho |
+| `dijkstra` | origem com borda vermelha, alcançados em azul; com `--target`, o caminho de menor atrito em vermelho; sem ele, a árvore de caminhos mínimos em vermelho |
+| `clique`, `clique-gulosa` | a clique encontrada em laranja, com borda e arestas em vermelho |
 | sem `--algo` | só o grafo, na visão direcionada |
 
 O desenho usa a visão do grafo do algoritmo: `digraph` na direcionada, `graph` (cada
@@ -293,8 +295,10 @@ sem baixar nada, e nenhum é pulado.
 |---|---|
 | `--input` | Arquivo de entrada (edge list em CSV ou TXT). Obrigatória |
 | `--struct` | `lista` ou `matriz`, alternável sem recompilar (RF02). Padrão: `lista` |
-| `--algo` | `bfs`, `dfs`, `componentes`, `ciclos`, `bipartido`, `articulacao`, `separacao` |
-| `--source` | Vértice de origem (ID original), para os algoritmos que precisam de um |
+| `--algo` | `bfs`, `dfs`, `componentes`, `ciclos`, `bipartido`, `articulacao`, `separacao`, `dijkstra`, `clique`, `clique-gulosa` |
+| `--source` | Vértice de origem (ID original), para os algoritmos que precisam de um. No `dijkstra`, quem publica a campanha |
+| `--target` | Destino do `dijkstra` (ID original): mostra o caminho de menor atrito até ele. Opcional |
+| `--limite` | Tempo máximo da `clique` exata, em ms; `0` desliga. Padrão: `60000` |
 | `--output` | Arquivo de saída dos resultados |
 | `--amostrar` | Pasta onde gravar as amostras: 3 sementes sorteadas × N = 100, 250, 500 e 1.000 |
 | `--recorte` | Grava em `--output` o subgrafo dos N primeiros vértices de um BFS sem sentido a partir de `--source` |
@@ -308,7 +312,10 @@ Toda opção aceita também a forma `--opcao=valor`.
 
 Código de saída: `0` em caso de sucesso, `1` em erro (argumento inválido, arquivo
 ilegível, vértice de origem inexistente), `2` quando o pedido não pôde ser atendido
-por completo — uma amostra maior que o componente da semente.
+por completo — uma amostra maior que o componente da semente — e `3` quando a `clique`
+exata parou no `--limite` de tempo: a clique mostrada é válida, mas não garantidamente
+a máxima. A linha do log é gravada do mesmo jeito, e a bateria registra a configuração
+em `results/inviaveis.csv`, o que mede até onde a solução exata é viável.
 
 ```bash
 # BFS a partir do usuário 307642294: alcance, excentricidade, distância média e
@@ -342,6 +349,31 @@ Cada algoritmo roda sobre a visão do grafo definida para ele:
 | `bipartido` | simetrizada | — | se é bipartido; se não, um ciclo ímpar |
 | `articulacao` | simetrizada | — | pontes e vértices de articulação, por impacto |
 | `separacao` | direcionada | — | graus de separação entre perfis comuns e influenciadores |
+| `dijkstra` | com peso, no sentido da propagação | `--source` (obrigatória) | atrito acumulado até cada vértice; com `--target`, o caminho de menor atrito |
+| `clique` | recíproca | — | a Clique Máxima exata (câmaras de eco), com limite de tempo |
+| `clique-gulosa` | recíproca | — | uma clique grande pela heurística gulosa, sem garantia de ser a máxima |
+
+**Fase II.** O `dijkstra` roda sobre o grafo com peso do modelo de custo
+([docs/modelo-custo.md](docs/modelo-custo.md)): cada "A segue B" vira a aresta B -> A,
+no sentido em que a publicação anda, com peso `1 / (1 + contatos em comum)`. A partir
+de quem publica (`--source`), a distância de cada vértice é o atrito acumulado até a
+campanha chegar a ele. O tempo do log é só o do Dijkstra (o de montar o grafo com peso
+aparece à parte na saída), e a memória inclui o grafo com peso. A `clique` e a
+`clique-gulosa` rodam na visão recíproca, só com os pares que se seguem mutuamente.
+
+```bash
+# caminho de menor atrito para uma campanha de 307642294 chegar a 394653242
+./bin/grafos --input data/recorte_n10000.txt --algo dijkstra --source 307642294 \
+             --target 394653242 --output results/exemplos/dijkstra.csv
+
+# a maior câmara de eco perfeita: exata (até 1 minuto) e pela heurística gulosa
+./bin/grafos --input data/recorte_n10000.txt --algo clique --limite 60000
+./bin/grafos --input data/recorte_n10000.txt --algo clique-gulosa --struct matriz
+```
+
+Formatos do `--output`: no `dijkstra`, um CSV `vertice,atrito,anterior` com os vértices
+alcançados, o atrito acumulado e o vértice anterior no caminho de menor atrito (vazio
+na origem); na `clique` e na `clique-gulosa`, um CSV `vertice` com os IDs da clique.
 
 Os algoritmos estruturais (DFS, ciclos, bipartição e articulação) percorrem o grafo
 inteiro, sem parar no primeiro resultado, para que o custo seja O(V + E) em qualquer

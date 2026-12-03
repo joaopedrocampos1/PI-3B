@@ -116,6 +116,8 @@ static void nomes_de_algoritmo(void)
         {"bfs", ALGO_BFS},           {"dfs", ALGO_DFS},
         {"componentes", ALGO_COMPONENTES}, {"ciclos", ALGO_CICLOS},
         {"bipartido", ALGO_BIPARTIDO}, {"articulacao", ALGO_ARTICULACAO},
+        {"separacao", ALGO_SEPARACAO}, {"dijkstra", ALGO_DIJKSTRA},
+        {"clique", ALGO_CLIQUE},     {"clique-gulosa", ALGO_CLIQUE_GULOSA},
     };
     for (size_t i = 0; i < sizeof casos / sizeof casos[0]; i++) {
         Opcoes op;
@@ -148,7 +150,7 @@ static void argumentos_invalidos(void)
         {{"--input", "--struct", "lista", NULL}, "--input"},              /* valor é outra opção */
         {{"--input=", NULL}, "--input"},                                  /* valor vazio */
         {{"--input", "d", "--struct", "arvore", NULL}, "arvore"},
-        {{"--input", "d", "--algo", "dijkstra", NULL}, "dijkstra"},
+        {{"--input", "d", "--algo", "kruskal", NULL}, "kruskal"},
         {{"--input", "d", "--source", "abc", NULL}, "abc"},
         {{"--input", "d", "--source", "-1", NULL}, "-1"},
         {{"--input", "d", "--source", "+1", NULL}, "+1"},
@@ -210,8 +212,40 @@ static void opcao_dot(void)
     CHECK(op.dot && strcmp(op.dot, "g.dot") == 0 && op.algoritmo == ALGO_NENHUM);
 }
 
+/* Fase II (#69): --target do dijkstra e --limite da clique exata. */
+static void opcoes_fase2(void)
+{
+    Opcoes op;
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "clique", NULL) == CLI_OK);
+    CHECK(op.limite_ms == 60000.0 && !op.tem_destino);   /* padrões */
+
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "dijkstra", "--source", "7", "--target",
+              "568770231", NULL) == CLI_OK);
+    CHECK(op.tem_origem && op.origem == 7 && op.tem_destino && op.destino == 568770231ULL);
+    CHECK(ler(&op, "--input=d.txt", "--algo=dijkstra", "--source=7", "--target=8", NULL) == CLI_OK);
+    CHECK(op.tem_destino && op.destino == 8);
+
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "clique", "--limite", "1500", NULL) == CLI_OK);
+    CHECK(op.limite_ms == 1500.0);
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "clique", "--limite=0", NULL) == CLI_OK);
+    CHECK(op.limite_ms == 0.0);   /* 0 desliga o limite */
+
+    /* --target fora do dijkstra não é ignorado em silêncio */
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "bfs", "--source", "1", "--target", "2", NULL) ==
+          CLI_ERRO);
+    CHECK(strstr(erro, "--target") != NULL);
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "dijkstra", "--source", "1", "--target", "x",
+              NULL) == CLI_ERRO);
+    CHECK(strstr(erro, "--target") != NULL);
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "clique", "--limite", "-5", NULL) == CLI_ERRO);
+    CHECK(strstr(erro, "--limite") != NULL);
+    CHECK(ler(&op, "--input", "d.txt", "--algo", "clique", "--limite", "86400001", NULL) == CLI_ERRO);
+    CHECK(strstr(erro, "--limite") != NULL);
+}
+
 int main(void)
 {
+    opcoes_fase2();
     opcao_dot();
     argumentos_invalidos();
     ajuda();

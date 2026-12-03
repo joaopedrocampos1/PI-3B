@@ -18,11 +18,14 @@ static const char *NOMES_ALGORITMO[] = {
     [ALGO_BIPARTIDO] = "bipartido",
     [ALGO_ARTICULACAO] = "articulacao",
     [ALGO_SEPARACAO] = "separacao",
+    [ALGO_DIJKSTRA] = "dijkstra",
+    [ALGO_CLIQUE] = "clique",
+    [ALGO_CLIQUE_GULOSA] = "clique-gulosa",
 };
 #define NUM_ALGORITMOS (sizeof NOMES_ALGORITMO / sizeof NOMES_ALGORITMO[0])
 
 typedef enum { OP_INPUT, OP_STRUCT, OP_ALGO, OP_SOURCE, OP_OUTPUT, OP_AMOSTRAR, OP_SEMENTE_RNG,
-               OP_EXECUCAO, OP_LOG, OP_DOT, OP_RECORTE } Opcao;
+               OP_EXECUCAO, OP_LOG, OP_DOT, OP_RECORTE, OP_TARGET, OP_LIMITE } Opcao;
 
 static const struct {
     const char *nome;
@@ -31,7 +34,8 @@ static const struct {
     {"input", OP_INPUT},   {"struct", OP_STRUCT},     {"algo", OP_ALGO},
     {"source", OP_SOURCE}, {"output", OP_OUTPUT},     {"amostrar", OP_AMOSTRAR},
     {"semente-rng", OP_SEMENTE_RNG}, {"execucao", OP_EXECUCAO}, {"log", OP_LOG},
-    {"dot", OP_DOT},       {"recorte", OP_RECORTE},
+    {"dot", OP_DOT},       {"recorte", OP_RECORTE},       {"target", OP_TARGET},
+    {"limite", OP_LIMITE},
 };
 #define NUM_OPCOES (sizeof OPCOES / sizeof OPCOES[0])
 
@@ -94,6 +98,19 @@ static CliStatus aplicar(Opcoes *op, Opcao id, const char *valor, char *erro, si
             return falhar(erro, tam, "--source precisa ser um ID inteiro não negativo, não '%s'", valor);
         op->tem_origem = 1;
         break;
+    case OP_TARGET:
+        if (!ler_numero(valor, &op->destino))
+            return falhar(erro, tam, "--target precisa ser um ID inteiro não negativo, não '%s'", valor);
+        op->tem_destino = 1;
+        break;
+    case OP_LIMITE: {
+        unsigned long long ms;
+        if (!ler_numero(valor, &ms) || ms > 86400000ULL)
+            return falhar(erro, tam,
+                          "--limite precisa ser um inteiro de 0 a 86400000 (ms), não '%s'", valor);
+        op->limite_ms = (double)ms;
+        break;
+    }
     case OP_SEMENTE_RNG:
         if (!ler_numero(valor, &op->semente_rng))
             return falhar(erro, tam, "--semente-rng precisa ser um inteiro não negativo, não '%s'",
@@ -125,6 +142,7 @@ CliStatus cli_ler(int argc, char **argv, Opcoes *op, char *erro, size_t tam_erro
     op->semente_rng = CLI_SEMENTE_RNG_PADRAO;
     op->execucao = 1;
     op->log = LOG_CAMINHO_PADRAO;
+    op->limite_ms = CLI_LIMITE_PADRAO_MS;
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -161,6 +179,8 @@ CliStatus cli_ler(int argc, char **argv, Opcoes *op, char *erro, size_t tam_erro
         return falhar(erro, tam_erro, "--amostrar não pode ser usado junto com --algo");
     if (op->pasta_amostras && op->dot)
         return falhar(erro, tam_erro, "--dot não pode ser usado junto com --amostrar");
+    if (op->tem_destino && op->algoritmo != ALGO_DIJKSTRA)
+        return falhar(erro, tam_erro, "--target só é usado com --algo dijkstra");
     if (op->recorte) {
         if (op->algoritmo != ALGO_NENHUM || op->pasta_amostras || op->dot)
             return falhar(erro, tam_erro,
@@ -180,8 +200,11 @@ void cli_uso(FILE *f, const char *programa)
             "  --input <arquivo>      edge list (uma aresta \"origem destino\" por linha)\n"
             "  --struct lista|matriz  representação do grafo (padrão: lista)\n"
             "  --algo <nome>          bfs, dfs, componentes, ciclos, bipartido, articulacao,\n"
-            "                         separacao\n"
+            "                         separacao, dijkstra, clique, clique-gulosa\n"
             "  --source <id>          vértice de origem, para os algoritmos que usam um\n"
+            "                         (no dijkstra, quem publica a campanha)\n"
+            "  --target <id>          destino do dijkstra: mostra o caminho até ele (opcional)\n"
+            "  --limite <ms>          tempo máximo da clique exata; 0 desliga (padrão: %.0f)\n"
             "  --output <arquivo>     arquivo de saída dos resultados; em separacao, prefixo\n"
             "                         dos CSVs (<prefixo>_histograma.csv e _perfis.csv)\n"
             "  --amostrar <pasta>     grava as amostras por BFS (3 sementes x N = 100, 250,\n"
@@ -204,7 +227,8 @@ void cli_uso(FILE *f, const char *programa)
             "exemplos:\n"
             "  %s --input data/recorte_n10000.txt\n"
             "  %s --input data/recorte_n10000.txt --algo componentes --struct matriz\n",
-            programa, CLI_SEMENTE_RNG_PADRAO, LOG_CAMINHO_PADRAO, programa, programa);
+            programa, CLI_LIMITE_PADRAO_MS, CLI_SEMENTE_RNG_PADRAO, LOG_CAMINHO_PADRAO, programa,
+            programa);
 }
 
 const char *cli_nome_algoritmo(Algoritmo a)
