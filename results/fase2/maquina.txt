@@ -1,0 +1,8 @@
+data: 2026-12-03T23:02:04Z
+cpu: Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz
+nucleos: 8
+memoria: 15Gi
+so: Bluefin (Version: 45.20261124.1), kernel 7.2.11-300.fc45.x86_64
+compilador: gcc (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)
+flags: -std=c11 -O2 -Wall -Wextra -pedantic -Werror -D_POSIX_C_SOURCE=200809L -Iinclude
+repeticoes: 11 (a 1ª é o aquecimento)
