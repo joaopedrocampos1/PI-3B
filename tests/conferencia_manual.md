@@ -21,10 +21,10 @@ o caso correspondente nesse arquivo, usando o gabarito abaixo.
 | Detecção de ciclos | #19 | ✅ automatizada em `test_conferencia.c` (G1 e G2, lista e matriz) |
 | Bipartição | #20 | ✅ automatizada em `test_conferencia.c` (G1 e G2, lista e matriz) |
 | Pontes e articulação (Tarjan) | #21 | ✅ automatizada em `test_conferencia.c` (G1 e G2, lista e matriz) |
-| Custo das arestas (Fase II) | #65 | gabarito em G3 (abaixo) |
-| Dijkstra (Fase II) | #66 | gabarito em G3 (abaixo) |
-| Clique Máxima exata (Fase II) | #67 | gabarito em G4 (abaixo) |
-| Clique Máxima gulosa (Fase II) | #68 | gabarito em G4 (abaixo) |
+| Custo das arestas (Fase II) | #65 | ✅ automatizada em `test_conferencia.c` (G3, lista e matriz) |
+| Dijkstra (Fase II) | #66 | ✅ automatizada em `test_conferencia.c` (G3, lista e matriz) |
+| Clique Máxima exata (Fase II) | #67 | ✅ automatizada em `test_conferencia.c` (G4, lista e matriz) |
+| Clique Máxima gulosa (Fase II) | #68 | ✅ automatizada em `test_conferencia.c` (G4, lista e matriz) |
 
 ## G1: 12 vértices, 12 arestas (`conferencia_g1.txt`)
 
@@ -131,13 +131,15 @@ Custo das arestas (#65) e Dijkstra (#66). Duas "turmas" ligadas pelo vértice 1:
 dois: 4 segue 0 sem ser seguido de volta, e 6 segue 7 sem ser seguido de volta.
 
 ```
-   2 ═══ 0 ═══ 3            ═══  par que se segue mutuamente
-    ╲    ║    ╱             ──→  A segue B, sem volta
-     ╲   ║   ╱
-      ╲  ║  ╱
-         1 ═════════ 4 ──→ 0        (4 segue 0)
-        ╱ ╲         ╱ ╲
-       5   6 ══════╯   5 ...
+     2       3                     5       6 ──→ 7
+      ╲     ╱                       ╲     ╱
+       ╲   ╱                         ╲   ╱
+         0 ═════════════ 1 ═════════════ 4
+         ↑                                │
+         └─────────── 4 segue 0 ──────────┘
+
+   ═══  par que se segue mutuamente      ──→  A segue B, sem volta
+   1 também é mútuo com 2, 3, 5 e 6 (está nas duas turmas)
 ```
 
 Pares mútuos (10): 0–1, 0–2, 0–3, 1–2, 1–3, 1–4, 1–5, 1–6, 4–5, 4–6.
@@ -210,13 +212,14 @@ Clique Máxima exata (#67) e gulosa (#68), na visão recíproca. Todos os pares 
 arquivo se seguem mutuamente.
 
 ```
-        6   7               8   9
-         ╲ ╱                 ╲ ╱
-          4 ═══════════════════ 5
-         ╱ ╲                 ╱ ╲
-        0 ═ 1               2 ═ 3
-        ║ ╳ ║ ═══════════════ ║        0, 1, 2 e 3: todos ligados entre si
-        (0–2, 0–3, 1–2, 1–3, 2–3, 0–1)
+      6   7                         8   9
+       ╲ ╱                           ╲ ╱
+        4 ═════════════════════════════ 5
+       ╱ ╲                           ╱ ╲
+      0 ═══ 1                       2 ═══ 3
+
+   0, 1, 2 e 3 são todos ligados entre si (0–2, 0–3, 1–2 e 1–3 não aparecem
+   no desenho): é a clique de 4
 ```
 
 Pares (15): os 6 de {0, 1, 2, 3}; 4–0, 4–1, 4–5, 4–6, 4–7; 5–2, 5–3, 5–8, 5–9.
