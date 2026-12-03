@@ -130,7 +130,7 @@ def figura_tempo(resumo):
                         label=est, zorder=3)
             # Só a referência O(V+E), ancorada no menor ponto da lista. A matriz de
             # bits custa V²/64 + E: nas amostras o termo V²/64 é desprezível, e só no
-            # grafo completo ele domina. Uma reta V² ancorada no menor ponto
+            # recorte ele passa a pesar. Uma reta V² ancorada no menor ponto
             # exageraria essa diferença; o desvio da matriz acima de O(V+E) já a mostra.
             if est == "lista":
                 referencia(ax, xs, xs[0], ys[0], 1, "O(V+E)")
@@ -161,7 +161,7 @@ def figura_memoria(resumo):
     for (algo, est, n), r in resumo.items():
         por_n[n][est].append(r["memoria_kb"])
     ns = sorted(por_n)
-    rotulos = [f"{n:,}".replace(",", ".") if n <= 1000 else f"completo\n({n:,})".replace(",", ".")
+    rotulos = [f"{n:,}".replace(",", ".") if n <= 1000 else f"recorte\n({n:,})".replace(",", ".")
                for n in ns]
 
     fig, ax = plt.subplots(figsize=(6.4, 3.6), constrained_layout=True)
