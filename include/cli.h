@@ -24,7 +24,10 @@ typedef enum {
     ALGO_CICLOS,
     ALGO_BIPARTIDO,
     ALGO_ARTICULACAO,
-    ALGO_SEPARACAO      /* graus de separação perfil comum -> influenciador (#17) */
+    ALGO_SEPARACAO,     /* graus de separação perfil comum -> influenciador (#17) */
+    ALGO_DIJKSTRA,      /* caminho de menor atrito (#66, #69) */
+    ALGO_CLIQUE,        /* Clique Máxima exata (#67, #69) */
+    ALGO_CLIQUE_GULOSA  /* heurística gulosa da Clique Máxima (#68, #69) */
 } Algoritmo;
 
 typedef struct {
@@ -40,9 +43,14 @@ typedef struct {
     unsigned execucao;                /* --execucao: número desta execução no log; padrão: 1 */
     const char *log;                  /* --log: CSV das medições; padrão: LOG_CAMINHO_PADRAO */
     const char *dot;                  /* --dot: arquivo .dot com o grafo e o resultado; NULL se ausente */
+    int tem_destino;                  /* --target foi informado? */
+    unsigned long long destino;       /* --target: ID original do destino (dijkstra) */
+    double limite_ms;                 /* --limite: tempo máximo da clique exata, em ms;
+                                         0 desliga; padrão: CLI_LIMITE_PADRAO_MS */
 } Opcoes;
 
 #define CLI_SEMENTE_RNG_PADRAO 2026ULL
+#define CLI_LIMITE_PADRAO_MS   60000.0   /* 1 minuto */
 
 typedef enum {
     CLI_OK,
