@@ -1,0 +1,270 @@
+% Artigo do projeto PI-3B, no template da SBC (sbc-template.sty e sbc.bst).
+% Compilar a partir desta pasta:
+%   latexmk -pdf artigo.tex
+% As figuras vêm de results/figs/ (geradas por scripts/graficos.py). Os números
+% da Fase I conferem com results/resumo.csv e results/perguntas-fase1.md.
+%
+% Tamanho: o enunciado pede de 4 a 6 páginas para o artigo inteiro. A Fase I
+% ocupa cerca de 4; as seções da Fase II (#72) entram antes da Conclusão.
+
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx,url}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{icomma}   % vírgula decimal em modo matemático sem espaço extra
+
+\graphicspath{{../../results/figs/}}
+
+\sloppy
+
+\title{Análise de Topologia e Conectividade na Disseminação\\
+  de Informações em Redes Sociais}
+
+\author{João Pedro Gonçalves Campos Silvas,\\
+  João Otavio Troiano Segoria, Gabriel Castagnaro Macêdo,\\
+  Marcos Vinícius de Almeida Mendes}
+
+\address{Curso de Ciência da Computação\\
+  Instituto de Educação Superior de Brasília (IESB)\\
+  Brasília -- DF -- Brasil}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  We model the ego-Twitter follower network as a directed graph and implement,
+  in C11, BFS, iterative DFS, cycle detection, connected components,
+  bipartiteness and Tarjan's bridges and articulation points over two
+  interchangeable representations: adjacency list and bit matrix. On a
+  10,000-vertex sample (density 0.38\%), the matrix is 2.2 to 3.4 times slower
+  and uses 1.7 to 2.6 times more memory than the list; on denser 1,000-vertex
+  samples it uses 0.25 to 0.54 times the memory, with the break-even point near
+  1\% density. The network is a small world (3.32 hops on average), 95.6\% of it
+  is one strongly connected component, and no single user disconnects more
+  than 0.1\% of it.
+\end{abstract}
+
+\begin{resumo}
+  Modelamos a rede de seguidores do ego-Twitter como um grafo direcionado e
+  implementamos em C11 BFS, DFS iterativa, detecção de ciclos, componentes
+  conexos, bipartição e pontes e articulações de Tarjan sobre duas
+  representações intercambiáveis: lista de adjacência e matriz de bits. Num
+  recorte de 10 mil vértices (densidade de 0,38\%), a matriz é de 2,2 a 3,4 vezes
+  mais lenta e ocupa de 1,7 a 2,6 vezes a memória da lista; nas amostras de mil
+  vértices, mais densas, ocupa de 0,25 a 0,54 vez, com o ponto de equilíbrio
+  perto de 1\% de densidade. A rede é um mundo pequeno (3,32 saltos em média),
+  95,6\% dela forma um único componente fortemente conexo, e nenhum usuário
+  sozinho desconecta mais que 0,1\% dela.
+\end{resumo}
+
+% ======================================================================
+\section{Introdução e modelagem}
+
+A estrutura das conexões de uma rede social decide se uma mensagem alcança o
+público geral ou fica retida em bolhas. A pergunta do ``mundo pequeno''
+\cite{milgram1967,watts1998}, quantos intermediários separam duas pessoas, é
+uma pergunta sobre caminhos mínimos num grafo. A Fase I deste trabalho responde
+a cinco perguntas de negócio com algoritmos de travessia
+(Seção~\ref{sec:perguntas}) e compara, em tempo e memória, as duas
+representações clássicas de grafos.
+
+Os dados vêm do ego-Twitter, com 81.306 perfis e 1.768.135 relações de seguir
+\cite{mcauley2012,snap2014}. A rede é um grafo direcionado sem pesos
+$G = (V, E)$, em que $(u, v) \in E$ se, e somente se, $u$ segue $v$; a informação
+anda no sentido contrário, porque as publicações de $v$ aparecem para $u$. BFS,
+DFS, ciclos e componentes fortemente conexos usam essa \textbf{visão
+direcionada}. Componentes fracamente conexos, bipartição e pontes usam a
+\textbf{visão simetrizada}, em que $\{u, v\}$ existe se um dos dois segue o
+outro. Um mapa de \emph{hash} converte os identificadores de 64 bits em
+índices $0..|V|-1$.
+
+% ======================================================================
+\section{Metodologia}
+
+\textbf{Implementação.} O programa é escrito em C11, sem bibliotecas externas
+no núcleo de grafos. Um tipo abstrato único esconde a representação atrás de
+uma tabela de operações, escolhida em tempo de execução, e os algoritmos só
+enxergam essa interface. A \textbf{lista de adjacência} guarda, por vértice, um
+vetor de vizinhos em ordem crescente: $O(|V| + |E|)$ de memória e consulta de
+aresta por busca binária. A \textbf{matriz de bits} ocupa $|V|^2/8$ bytes, com
+consulta $O(1)$; para listar os vizinhos de $v$, a linha é varrida em palavras
+de 64 bits, pulando as vazias, em $O(|V|/64 + \mathrm{grau}(v))$. Como os
+vizinhos saem em ordem crescente nas duas, as saídas são idênticas. DFS,
+ciclos, componentes fortes (Tarjan) e pontes e articulações \cite{tarjan1972}
+usam pilhas explícitas no \emph{heap}, e não recursão, para não estourar a
+pilha de execução; BFS e bipartição usam filas. Com a lista, todos são
+$O(|V| + |E|)$ \cite{cormen2009}.
+
+\textbf{Medição.} O tempo vem de um relógio monotônico
+(\texttt{clock\_gettime} no Linux e no macOS, \texttt{QueryPerformanceCounter}
+no Windows) e cobre só o algoritmo. A memória é o pico alocado pelo programa,
+com a estrutura do grafo e os vetores auxiliares: toda alocação passa por um
+contador próprio. Aqui, 1~KB = 1.024 bytes e 1~MB = 1.024~KB. O código de
+plataforma fica restrito ao relógio e ao contador, e o programa compila e passa
+nos testes no Linux e no Windows (MinGW-w64).
+
+\textbf{Instâncias.} O grafo inteiro é pesado demais para rodar em qualquer
+máquina com as duas representações: só a matriz de bits ocuparia cerca de
+790~MB. O papel de grafo completo ficou, por isso, com um \textbf{recorte}: os
+10.000 primeiros vértices de um BFS sem sentido a partir do usuário 307642294,
+com as 376.035 arestas entre eles. A densidade dele, $d = |E|/|V|^2 \approx
+0{,}38\%$, fica abaixo do limiar de 1\% da Seção~\ref{sec:discussao}, que é o
+que importa para a comparação. Há ainda 12 amostras pelo mesmo método, com
+$N = 100$, 250, 500 e 1.000 vértices e três sementes sorteadas de forma
+reprodutível. Vizinhanças de BFS são densas: em $N = 1.000$ há em média 27.526
+arestas, $d \approx 2{,}75\%$.
+
+\textbf{Protocolo.} Os seis comandos da Fase I rodaram nas 13 instâncias e nas
+duas representações: $6 \times 13 \times 2 = 156$ configurações, com BFS e DFS
+partindo da semente de cada instância. Cada configuração rodou 11 vezes, com a
+primeira descartada como aquecimento, e nenhuma falhou. A máquina tem um Intel
+Core i7-8550U (1,80~GHz, 4 núcleos) e 16~GB de RAM, com Ubuntu 24.04 e GCC 13.3
+(\texttt{-O2}); a coleta é de 25/11/2026.
+
+% ======================================================================
+\section{Resultados}
+
+\textbf{Tempo.} Com a lista, todos os algoritmos acompanham a reta $O(V + E)$,
+das amostras ao recorte (Figura~\ref{fig:tempo}). Com a matriz, a curva se
+afasta da reta à medida que o grafo cresce, porque visitar todos os vértices
+custa $O(|V|^2/64 + |E|)$. Em $N = 1.000$, $|V|^2/64$ são 15.625 palavras, menos
+que as arestas, e a matriz é de 1,5 a 1,8 vez mais lenta. No recorte, são
+1.562.500 palavras, 4,2 vezes o número de arestas, e a diferença sobe para 2,2 a
+3,4 vezes (Tabela~\ref{tab:recorte}). A BFS, o algoritmo mais leve, tem a maior
+razão: o custo próprio dela é o menor, e a varredura de linhas pesa mais.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.82\textwidth]{tempo.png}
+\caption{Tempo médio por algoritmo contra $O(V+E)$, em escala log-log (média
+  $\pm$ desvio padrão).}
+\label{fig:tempo}
+\end{figure}
+
+\textbf{Memória.} O resultado se inverte entre as amostras e o recorte
+(Figura~\ref{fig:memoria}). Nas amostras, a matriz ocupa de 0,25 a 0,54 vez a
+memória da lista, conforme o algoritmo e o tamanho; em $N = 1.000$, a BFS usa
+376,0~KB com a lista e 181,3~KB com a matriz. No recorte, a matriz ocupa de 1,7
+a 2,6 vezes a lista: de 12,7 a 13,7~MB, contra 4,9 a 8,1~MB. A memória da
+matriz não varia entre amostras de mesmo tamanho, porque só depende de $N$.
+
+\begin{table}[ht]
+\centering
+\caption{Médias no recorte de 10 mil vértices (M/L: matriz sobre lista).}
+\label{tab:recorte}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{3}{c}{Tempo (ms)} & \multicolumn{3}{c}{Memória (KB)} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Algoritmo & Lista & Matriz & M/L & Lista & Matriz & M/L \\
+\midrule
+BFS                   & 1,80 & 6,20  & 3,4 & 5.060,4 & 12.972,0 & 2,6 \\
+DFS                   & 2,68 & 6,68  & 2,5 & 5.285,0 & 13.196,6 & 2,5 \\
+Ciclos                & 2,70 & 7,25  & 2,7 & 5.216,6 & 13.128,2 & 2,5 \\
+Componentes fortes    & 3,28 & 7,60  & 2,3 & 5.529,1 & 13.440,7 & 2,4 \\
+Componentes fracos    & 3,71 & 10,34 & 2,8 & 7.702,7 & 13.440,7 & 1,7 \\
+Bipartição            & 4,79 & 10,36 & 2,2 & 7.243,8 & 12.981,7 & 1,8 \\
+Pontes e articulação  & 4,89 & 10,70 & 2,2 & 8.249,8 & 13.987,8 & 1,7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.62\textwidth]{memoria.png}
+\caption{Memória média por tamanho de instância (escala log). Acima das barras,
+  quantas vezes a matriz usa a memória da lista.}
+\label{fig:memoria}
+\end{figure}
+
+% ======================================================================
+\section{Respostas às perguntas de negócio}
+\label{sec:perguntas}
+
+As perguntas foram respondidas no recorte; comandos e saídas completas estão em
+\texttt{results/perguntas-fase1.md}.
+
+\textbf{P1 --- Grau de separação médio.} A partir de 1.000 perfis comuns
+sorteados, a distância média até os demais usuários é de \textbf{3,32 saltos}, e
+92,6\% dos pares estão a no máximo 4; o diâmetro estimado é 9. O
+influenciador mais próximo (o 1\% com mais seguidores) fica, em média, a 1,10
+salto de cada perfil. No grafo completo, analisado só com a lista, a distância
+média é de 4,87 saltos. A rede é um mundo pequeno.
+
+\textbf{P2 --- Alcance de uma campanha.} Como a informação anda de quem é
+seguido para quem segue, o alcance é um BFS no grafo transposto. A partir da
+semente do recorte, a campanha chega a \textbf{9.587 usuários (95,87\%)} em no
+máximo 6 repasses (2,71 em média). Ficam de fora 413 (4,13\%), dos quais 370 não
+seguem ninguém dentro do recorte.
+
+\textbf{P3 --- Retroalimentação.} A DFS acha 226.800 arestas de retorno, 60\%
+do total. O maior componente fortemente conexo reúne \textbf{9.563 usuários
+(95,63\%)}: entre quaisquer dois deles há caminho nos dois sentidos, e o
+conteúdo de qualquer um pode voltar a ele. Só 408 usuários ficam em componentes
+unitários. É a base estrutural das câmaras de eco da Fase II.
+
+\textbf{P4 --- Polarização em dois polos.} \textbf{Não há.} A rede não é
+bipartida; o certificado é o triângulo dos usuários 12, 13 e 291, e um ciclo
+ímpar basta para impedir a divisão.
+
+\textbf{P5 --- Usuários e conexões críticos.} São \textbf{47 pontes} e
+\textbf{9 vértices de articulação}. Toda ponte liga um usuário de um único
+contato ao resto (há exatamente 47 vértices de grau 1), e a articulação de maior
+impacto desliga só 10 usuários (0,1\%). A rede é robusta: as vulnerabilidades
+estão na periferia.
+
+% ======================================================================
+\section{Discussão}
+\label{sec:discussao}
+
+\textbf{A densidade decide.} A matriz de bits ocupa $|V|^2/8$ bytes qualquer
+que seja $|E|$. A lista, descontados os vetores auxiliares, ocupa cerca de 12
+bytes por aresta (11,8 em $N = 1.000$ e 11,7 no recorte). As duas se igualam em
+$|V|^2/8 = 12\,|E|$, ou seja, $d = 1/96 \approx 1\%$. O modelo acerta os dois
+lados: prevê uma matriz com 0,38 vez a estrutura da lista em $N = 1.000$ (medido:
+0,39) e 2,8 vezes no recorte (medido: 12.207~KB contra 4.295~KB, 2,8).
+
+\textbf{Por isso a matriz é inviável em redes sociais.} Elas são esparsas e
+ficam mais esparsas ao crescer: cada usuário do ego-Twitter segue em média 21,7
+outros, de 81.306 possíveis ($d \approx 0{,}027\%$). Se $|E|$ cresce como
+$O(|V|)$ e a matriz como $O(|V|^2)$, a razão entre elas cresce linearmente com
+$|V|$. Numa bateria anterior, com o grafo completo, a matriz ocupou cerca de
+794~MB na BFS, de 18 a 31 vezes a lista, e foi de 3,6 a 9,3 vezes mais lenta. No
+tempo vale o mesmo: as travessias perguntam ``quais são os vizinhos de $v$?'', e
+a matriz responde em $O(|V|/64)$ em vez de $O(\mathrm{grau}(v))$.
+
+\textbf{Onde a matriz compensa.} Em três casos: (i) algoritmos dominados por
+consultas ``$u$ segue $v$?'', que ela responde em $O(1)$, como a Clique Máxima
+da Fase II; na Fase I, que só mede travessias, essa vantagem é prevista, e não
+medida; (ii) subgrafos com $d$ acima de 1\%, como as amostras, em que ela ocupa
+menos e é pouco mais lenta; (iii) grafos pequenos, em que cabe com folga
+(11,9~MB para 10 mil vértices). Uma estratégia é manter a rede em lista e montar
+matrizes só para subgrafos densos com muitas consultas; a interface única
+permite a troca sem mudar os algoritmos.
+
+\textbf{Limitações.} Recortes por BFS são mais densos que a rede de origem e não
+a representam em escala reduzida; as respostas de negócio valem para a
+vizinhança de um usuário (a distância média de P1 é 3,32 no recorte e 4,87 no
+grafo completo). As medições são de uma única máquina: o que se transfere são
+as razões entre lista e matriz e as tendências. A memória medida é a alocada
+pelo programa, e não a residente do processo.
+
+% ======================================================================
+\section{Conclusão}
+
+A rede de seguidores do ego-Twitter é um mundo pequeno, fortemente interligada e
+robusta à remoção de usuários isolados. A escolha da representação depende da
+densidade: abaixo de cerca de 1\%, a lista vence em tempo e memória; acima, a
+matriz de bits passa a ocupar menos.
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\end{document}

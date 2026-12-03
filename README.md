@@ -135,7 +135,8 @@ precisa ser visível.
 bipartido). São pequenos e a resposta certa é sabida de antemão, então servem para
 provar que o algoritmo está correto antes de soltá-lo sobre 1.000 vértices.
 
-**`docs/`** — o artigo no template SBC.
+**`docs/`** — o artigo no template SBC: o fonte em `docs/artigo/artigo.tex` e o PDF
+compilado ao lado. Para recompilar, `latexmk -pdf artigo.tex` dentro de `docs/artigo/`.
 
 **`bin/`** — o executável compilado. Está no `.gitignore`: binário não se versiona, cada
 um gera o seu.

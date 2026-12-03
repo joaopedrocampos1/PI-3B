@@ -1,0 +1,9 @@
+# Arquivos intermediários do LaTeX (o PDF final é versionado)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
